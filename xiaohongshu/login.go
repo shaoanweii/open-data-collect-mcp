@@ -13,7 +13,8 @@ type LoginAction struct {
 }
 
 func NewLogin(page *rod.Page) *LoginAction {
-	return &LoginAction{page: page}
+	pp := page.Timeout(60 * time.Second)
+	return &LoginAction{page: pp}
 }
 
 func (a *LoginAction) CheckLoginStatus(ctx context.Context) (bool, error) {

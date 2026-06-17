@@ -51,6 +51,12 @@ func setupRoutes(appServer *AppServer) *gin.Engine {
 		api.POST("/feeds/comment", appServer.postCommentHandler)
 		api.POST("/feeds/comment/reply", appServer.replyCommentHandler)
 		api.GET("/user/me", appServer.myProfileHandler)
+		api.POST("/analysis/search", appServer.analysisSearchHandler)
+		api.POST("/analysis/feed-detail", appServer.analysisFeedDetailHandler)
+		api.POST("/analysis/collect", appServer.analysisCollectHandler)
+		api.POST("/analysis/tasks", appServer.analysisCreateTaskHandler)
+		api.GET("/analysis/tasks/:task_id", appServer.analysisTaskStatusHandler)
+		api.GET("/analysis/tasks/:task_id/result", appServer.analysisTaskResultHandler)
 	}
 
 	return router

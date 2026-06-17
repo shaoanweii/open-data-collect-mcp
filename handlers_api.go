@@ -138,6 +138,7 @@ func (s *AppServer) listFeedsHandler(c *gin.Context) {
 func (s *AppServer) searchFeedsHandler(c *gin.Context) {
 	var keyword string
 	var filters xiaohongshu.FilterOption
+	var limit int
 
 	switch c.Request.Method {
 	case http.MethodPost:
@@ -150,6 +151,7 @@ func (s *AppServer) searchFeedsHandler(c *gin.Context) {
 		}
 		keyword = searchReq.Keyword
 		filters = searchReq.Filters
+		limit = searchReq.Limit
 	default:
 		keyword = c.Query("keyword")
 	}
@@ -167,9 +169,25 @@ func (s *AppServer) searchFeedsHandler(c *gin.Context) {
 			"搜索Feeds失败", err.Error())
 		return
 	}
+	applySearchFeedsLimit(result, limit)
 
 	c.Set("account", "ai-report")
 	respondSuccess(c, result, "搜索Feeds成功")
+}
+
+const maxSearchFeedsLimit = 100
+
+func applySearchFeedsLimit(result *FeedsListResponse, limit int) {
+	if result == nil || limit <= 0 {
+		return
+	}
+	if limit > maxSearchFeedsLimit {
+		limit = maxSearchFeedsLimit
+	}
+	if len(result.Feeds) > limit {
+		result.Feeds = result.Feeds[:limit]
+	}
+	result.Count = len(result.Feeds)
 }
 
 // getFeedDetailHandler 获取Feed详情

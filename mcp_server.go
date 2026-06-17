@@ -42,6 +42,7 @@ type PublishVideoArgs struct {
 type SearchFeedsArgs struct {
 	Keyword string       `json:"keyword" jsonschema:"搜索关键词"`
 	Filters FilterOption `json:"filters,omitempty" jsonschema:"筛选选项"`
+	Limit   int          `json:"limit,omitempty" jsonschema:"限制返回的搜索结果数量。不填或小于等于0表示返回当前页全部结果，最大100"`
 }
 
 // FilterOption 筛选选项结构体
