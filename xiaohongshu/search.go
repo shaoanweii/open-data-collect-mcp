@@ -8,6 +8,7 @@ import (
 	"time"
 
 	"github.com/go-rod/rod"
+
 	"github.com/xpzouying/xiaohongshu-mcp/errors"
 )
 

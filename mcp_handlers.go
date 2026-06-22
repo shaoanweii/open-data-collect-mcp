@@ -336,6 +336,7 @@ func (s *AppServer) handleSearchFeeds(ctx context.Context, args SearchFeedsArgs)
 			IsError: true,
 		}
 	}
+	applySearchFeedsLimit(result, args.Limit)
 
 	// 格式化输出，转换为JSON字符串
 	jsonData, err := json.MarshalIndent(result, "", "  ")

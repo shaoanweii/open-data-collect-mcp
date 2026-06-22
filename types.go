@@ -1,6 +1,10 @@
 package main
 
-import "github.com/xpzouying/xiaohongshu-mcp/xiaohongshu"
+import (
+	"time"
+
+	"github.com/xpzouying/xiaohongshu-mcp/xiaohongshu"
+)
 
 // HTTP API 响应类型
 
@@ -57,6 +61,90 @@ type FeedDetailRequest struct {
 type SearchFeedsRequest struct {
 	Keyword string                   `json:"keyword" binding:"required"`
 	Filters xiaohongshu.FilterOption `json:"filters,omitempty"`
+	Limit   int                      `json:"limit,omitempty"`
+}
+
+// AnalysisCollectRequest 公域数据采集请求
+type AnalysisCollectRequest struct {
+	Keyword          string                   `json:"keyword" binding:"required"`
+	Filters          xiaohongshu.FilterOption `json:"filters,omitempty"`
+	Limit            int                      `json:"limit,omitempty"`
+	LoadAllComments  bool                     `json:"load_all_comments,omitempty"`
+	CommentLimit     int                      `json:"comment_limit,omitempty"`
+	ClickMoreReplies bool                     `json:"click_more_replies,omitempty"`
+	ReplyLimit       int                      `json:"reply_limit,omitempty"`
+	ScrollSpeed      string                   `json:"scroll_speed,omitempty"`
+	IntervalMs       int                      `json:"interval_ms,omitempty"`
+}
+
+// AnalysisCollectItem 单条采集结果
+type AnalysisCollectItem struct {
+	Feed   xiaohongshu.Feed    `json:"feed"`
+	Detail *FeedDetailResponse `json:"detail,omitempty"`
+}
+
+// AnalysisCollectError 单条采集错误
+type AnalysisCollectError struct {
+	FeedID string `json:"feed_id,omitempty"`
+	Index  int    `json:"index"`
+	Error  string `json:"error"`
+}
+
+// AnalysisCollectResponse 公域数据采集响应
+type AnalysisCollectResponse struct {
+	Keyword        string                   `json:"keyword"`
+	Filters        xiaohongshu.FilterOption `json:"filters,omitempty"`
+	SearchCount    int                      `json:"search_count"`
+	CollectedCount int                      `json:"collected_count"`
+	SkippedCount   int                      `json:"skipped_count"`
+	Errors         []AnalysisCollectError   `json:"errors,omitempty"`
+	Items          []AnalysisCollectItem    `json:"items"`
+}
+
+// AnalysisTask 采集任务状态
+type AnalysisTask struct {
+	TaskID         string                   `json:"task_id"`
+	Status         string                   `json:"status"`
+	Keyword        string                   `json:"keyword"`
+	Limit          int                      `json:"limit"`
+	Progress       int                      `json:"progress"`
+	Total          int                      `json:"total"`
+	SearchCount    int                      `json:"search_count"`
+	CollectedCount int                      `json:"collected_count"`
+	SkippedCount   int                      `json:"skipped_count"`
+	Message        string                   `json:"message,omitempty"`
+	Errors         []AnalysisCollectError   `json:"errors,omitempty"`
+	CreatedAt      time.Time                `json:"created_at"`
+	StartedAt      *time.Time               `json:"started_at,omitempty"`
+	UpdatedAt      time.Time                `json:"updated_at"`
+	FinishedAt     *time.Time               `json:"finished_at,omitempty"`
+	Request        AnalysisCollectRequest   `json:"request"`
+	Result         *AnalysisCollectResponse `json:"result,omitempty"`
+}
+
+// AnalysisTaskCreateResponse 创建任务响应
+type AnalysisTaskCreateResponse struct {
+	TaskID string `json:"task_id"`
+	Status string `json:"status"`
+}
+
+// AnalysisTaskStatusResponse 任务进度响应
+type AnalysisTaskStatusResponse struct {
+	TaskID         string                 `json:"task_id"`
+	Status         string                 `json:"status"`
+	Keyword        string                 `json:"keyword"`
+	Limit          int                    `json:"limit"`
+	Progress       int                    `json:"progress"`
+	Total          int                    `json:"total"`
+	SearchCount    int                    `json:"search_count"`
+	CollectedCount int                    `json:"collected_count"`
+	SkippedCount   int                    `json:"skipped_count"`
+	Message        string                 `json:"message,omitempty"`
+	Errors         []AnalysisCollectError `json:"errors,omitempty"`
+	CreatedAt      time.Time              `json:"created_at"`
+	StartedAt      *time.Time             `json:"started_at,omitempty"`
+	UpdatedAt      time.Time              `json:"updated_at"`
+	FinishedAt     *time.Time             `json:"finished_at,omitempty"`
 }
 
 // FeedDetailResponse Feed详情响应
