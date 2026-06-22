@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"os"
+	"sync"
 	"time"
 
 	"github.com/go-rod/rod"
@@ -19,7 +20,13 @@ import (
 )
 
 // XiaohongshuService 小红书业务服务
-type XiaohongshuService struct{}
+type XiaohongshuService struct {
+	loginMu      sync.Mutex
+	loginBrowser *headless_browser.Browser
+	loginPage    *rod.Page
+	loginExpires time.Time
+	loginTimer   *time.Timer
+}
 
 // NewXiaohongshuService 创建小红书服务实例
 func NewXiaohongshuService() *XiaohongshuService {
@@ -95,6 +102,7 @@ type UserProfileResponse struct {
 
 // DeleteCookies 删除 cookies 文件，用于登录重置
 func (s *XiaohongshuService) DeleteCookies(ctx context.Context) error {
+	s.closeLoginSession()
 	cookiePath := cookies.GetCookiesFilePath()
 	cookieLoader := cookies.NewLoadCookie(cookiePath)
 	return cookieLoader.DeleteCookies()
@@ -102,6 +110,10 @@ func (s *XiaohongshuService) DeleteCookies(ctx context.Context) error {
 
 // CheckLoginStatus 检查登录状态
 func (s *XiaohongshuService) CheckLoginStatus(ctx context.Context) (*LoginStatusResponse, error) {
+	if status, ok, err := s.checkLoginSession(ctx); ok || err != nil {
+		return status, err
+	}
+
 	b := newBrowser()
 	defer b.Close()
 
@@ -125,38 +137,30 @@ func (s *XiaohongshuService) CheckLoginStatus(ctx context.Context) (*LoginStatus
 
 // GetLoginQrcode 获取登录的扫码二维码
 func (s *XiaohongshuService) GetLoginQrcode(ctx context.Context) (*LoginQrcodeResponse, error) {
+	s.closeLoginSession()
+
 	b := newBrowser()
 	page := b.NewPage()
-
-	deferFunc := func() {
-		_ = page.Close()
-		b.Close()
-	}
 
 	loginAction := xiaohongshu.NewLogin(page)
 
 	img, loggedIn, err := loginAction.FetchQrcodeImage(ctx)
-	if err != nil || loggedIn {
-		defer deferFunc()
-	}
 	if err != nil {
+		_ = page.Close()
+		b.Close()
 		return nil, err
 	}
 
 	timeout := 4 * time.Minute
 
-	if !loggedIn {
-		go func() {
-			ctxTimeout, cancel := context.WithTimeout(context.Background(), timeout)
-			defer cancel()
-			defer deferFunc()
-
-			if loginAction.WaitForLogin(ctxTimeout) {
-				if er := saveCookies(page); er != nil {
-					logrus.Errorf("failed to save cookies: %v", er)
-				}
-			}
-		}()
+	if loggedIn {
+		if err := saveCookies(page); err != nil {
+			logrus.Errorf("failed to save cookies: %v", err)
+		}
+		_ = page.Close()
+		b.Close()
+	} else {
+		s.keepLoginSession(b, page, timeout)
 	}
 
 	return &LoginQrcodeResponse{
@@ -169,6 +173,82 @@ func (s *XiaohongshuService) GetLoginQrcode(ctx context.Context) (*LoginQrcodeRe
 		Img:        img,
 		IsLoggedIn: loggedIn,
 	}, nil
+}
+
+func (s *XiaohongshuService) checkLoginSession(ctx context.Context) (*LoginStatusResponse, bool, error) {
+	s.loginMu.Lock()
+	if s.loginPage == nil {
+		s.loginMu.Unlock()
+		return nil, false, nil
+	}
+
+	if time.Now().After(s.loginExpires) {
+		s.closeLoginSessionLocked()
+		s.loginMu.Unlock()
+		return &LoginStatusResponse{
+			IsLoggedIn: false,
+			Username:   configs.Username,
+		}, true, nil
+	}
+
+	page := s.loginPage
+	loginAction := xiaohongshu.NewLogin(page)
+	isLoggedIn, err := loginAction.IsLoggedIn(ctx)
+	if err != nil {
+		s.loginMu.Unlock()
+		return nil, true, err
+	}
+
+	if isLoggedIn {
+		if err := saveCookies(page); err != nil {
+			s.loginMu.Unlock()
+			return nil, true, err
+		}
+		s.closeLoginSessionLocked()
+	}
+	s.loginMu.Unlock()
+
+	return &LoginStatusResponse{
+		IsLoggedIn: isLoggedIn,
+		Username:   configs.Username,
+	}, true, nil
+}
+
+func (s *XiaohongshuService) keepLoginSession(b *headless_browser.Browser, page *rod.Page, timeout time.Duration) {
+	s.loginMu.Lock()
+	defer s.loginMu.Unlock()
+
+	s.loginBrowser = b
+	s.loginPage = page
+	s.loginExpires = time.Now().Add(timeout)
+	if s.loginTimer != nil {
+		s.loginTimer.Stop()
+	}
+	s.loginTimer = time.AfterFunc(timeout, func() {
+		s.closeLoginSession()
+	})
+}
+
+func (s *XiaohongshuService) closeLoginSession() {
+	s.loginMu.Lock()
+	defer s.loginMu.Unlock()
+	s.closeLoginSessionLocked()
+}
+
+func (s *XiaohongshuService) closeLoginSessionLocked() {
+	if s.loginTimer != nil {
+		s.loginTimer.Stop()
+		s.loginTimer = nil
+	}
+	if s.loginPage != nil {
+		_ = s.loginPage.Close()
+		s.loginPage = nil
+	}
+	if s.loginBrowser != nil {
+		s.loginBrowser.Close()
+		s.loginBrowser = nil
+	}
+	s.loginExpires = time.Time{}
 }
 
 // PublishContent 发布内容
