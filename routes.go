@@ -20,6 +20,9 @@ func setupRoutes(appServer *AppServer) *gin.Engine {
 	router.Use(errorHandlingMiddleware())
 	router.Use(corsMiddleware())
 
+	// 首页登录页面
+	router.GET("/", serveLoginPage)
+
 	// 健康检查
 	router.GET("/health", healthHandler)
 

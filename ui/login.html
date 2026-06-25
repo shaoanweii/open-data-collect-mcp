@@ -1,0 +1,137 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>小红书 MCP 服务</title>
+<style>
+  * { margin: 0; padding: 0; box-sizing: border-box; }
+  body { font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif; background: #f5f5f5; min-height: 100vh; display: flex; align-items: center; justify-content: center; }
+  .container { background: #fff; border-radius: 12px; padding: 40px; max-width: 400px; width: 90%; text-align: center; box-shadow: 0 2px 16px rgba(0,0,0,0.08); }
+  h1 { font-size: 22px; color: #333; margin-bottom: 8px; }
+  .subtitle { font-size: 13px; color: #999; margin-bottom: 24px; }
+  .status { font-size: 14px; padding: 10px 16px; border-radius: 8px; margin-bottom: 20px; }
+  .status.logged-in { background: #e8f5e9; color: #2e7d32; }
+  .status.not-logged { background: #fff3e0; color: #e65100; }
+  .status.error { background: #ffebee; color: #c62828; }
+  .qrcode-box { margin: 20px auto; }
+  .qrcode-box img { max-width: 240px; border-radius: 8px; border: 1px solid #eee; }
+  .hint { font-size: 12px; color: #999; margin-top: 12px; }
+  .btn { display: inline-block; padding: 10px 28px; border: none; border-radius: 8px; font-size: 14px; cursor: pointer; margin: 8px; }
+  .btn-primary { background: #ff2442; color: #fff; }
+  .btn-primary:hover { background: #e61e3a; }
+  .btn-secondary { background: #eee; color: #333; }
+  .btn-secondary:hover { background: #ddd; }
+  .api-list { text-align: left; margin-top: 24px; padding-top: 20px; border-top: 1px solid #eee; }
+  .api-list h3 { font-size: 14px; color: #666; margin-bottom: 10px; }
+  .api-list ul { list-style: none; }
+  .api-list li { font-size: 12px; color: #999; padding: 3px 0; font-family: monospace; }
+  .spinner { display: inline-block; width: 16px; height: 16px; border: 2px solid #ff2442; border-top-color: transparent; border-radius: 50%; animation: spin 0.8s linear infinite; vertical-align: middle; margin-right: 6px; }
+  @keyframes spin { to { transform: rotate(360deg); } }
+</style>
+</head>
+<body>
+<div class="container">
+  <h1>小红书 MCP 服务</h1>
+  <p class="subtitle">扫码登录后即可调用 API</p>
+
+  <div id="statusBox" class="status not-logged">
+    <span class="spinner"></span>检查登录状态...
+  </div>
+
+  <div id="qrcodeBox" class="qrcode-box" style="display:none">
+    <img id="qrcodeImg" src="" alt="登录二维码" />
+    <p class="hint">请使用小红书 App 扫码登录</p>
+  </div>
+
+  <div id="actions"></div>
+
+  <div class="api-list">
+    <h3>API 端点</h3>
+    <ul>
+      <li>GET /health</li>
+      <li>GET /api/v1/login/status</li>
+      <li>GET /api/v1/login/qrcode</li>
+      <li>DELETE /api/v1/login/cookies</li>
+      <li>POST /api/v1/analysis/search</li>
+      <li>POST /api/v1/analysis/feed-detail</li>
+      <li>POST /api/v1/analysis/collect</li>
+      <li>POST /api/v1/analysis/tasks</li>
+      <li>GET /api/v1/analysis/tasks/:id</li>
+      <li>GET /api/v1/analysis/tasks/:id/result</li>
+      <li>GET/POST /mcp</li>
+    </ul>
+  </div>
+</div>
+
+<script>
+const BASE = '';
+
+function setStatus(status, msg) {
+  const box = document.getElementById('statusBox');
+  box.className = 'status ' + status;
+  box.innerHTML = msg;
+}
+
+async function checkLogin() {
+  try {
+    const res = await fetch(BASE + '/api/v1/login/status');
+    const data = await res.json();
+    if (data.success && data.data && data.data.is_logged_in) {
+      setStatus('logged-in', '已登录 — ' + (data.data.username || '当前账号'));
+      document.getElementById('qrcodeBox').style.display = 'none';
+      document.getElementById('actions').innerHTML = '<button class="btn btn-secondary" onclick="logout()">退出登录</button>';
+      return true;
+    } else {
+      setStatus('not-logged', '未登录，请扫码');
+      return false;
+    }
+  } catch (e) {
+    setStatus('error', '服务连接失败');
+    return false;
+  }
+}
+
+async function getQRCode() {
+  try {
+    const res = await fetch(BASE + '/api/v1/login/qrcode');
+    const data = await res.json();
+    if (data.success && data.data && data.data.qr_code) {
+      document.getElementById('qrcodeImg').src = data.data.qr_code;
+      document.getElementById('qrcodeBox').style.display = 'block';
+      document.getElementById('actions').innerHTML = '<p class="hint">扫码后自动刷新状态...</p>';
+      startPolling();
+    }
+  } catch (e) {
+    setStatus('error', '获取二维码失败');
+  }
+}
+
+let pollTimer = null;
+function startPolling() {
+  if (pollTimer) clearInterval(pollTimer);
+  pollTimer = setInterval(async () => {
+    const loggedIn = await checkLogin();
+    if (loggedIn && pollTimer) {
+      clearInterval(pollTimer);
+      pollTimer = null;
+    }
+  }, 3000);
+}
+
+async function logout() {
+  try {
+    await fetch(BASE + '/api/v1/login/cookies', { method: 'DELETE' });
+    location.reload();
+  } catch (e) {}
+}
+
+(async () => {
+  const loggedIn = await checkLogin();
+  if (!loggedIn) {
+    await getQRCode();
+  }
+})();
+</script>
+</body>
+</html>
